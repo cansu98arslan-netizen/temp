@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <title>Match & Fill - Final Fix</title>
+    <style>
+        body { background: #121212; color: #eee; font-family: sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; margin: 0; }
+        #game-container { width: 420px; text-align: center; background: #1a1a1a; padding: 30px; border-radius: 25px; box-shadow: 0 15px 40px rgba(0,0,0,0.6); }
+
+        .target-area { display: flex; justify-content: space-around; margin-bottom: 30px; }
+        .circle-svg { width: 120px; height: 120px; transform: rotate(-90deg); filter: drop-shadow(0 0 5px rgba(0,0,0,0.5)); }
+        
+        /* Arka plan dairesi artık hedef rengi bir halka (stroke) olarak gösteriyor */
+        .bg-circle { fill: #080808; stroke-width: 6; } 
+        
+        .divider-line { stroke: #222; stroke-width: 2; }
+
+        .grid-3x3 { 
+            display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; 
+            width: 240px; margin: 0 auto 25px; padding: 15px; background: #111; border-radius: 20px;
+        }
+        .piece { 
+            width: 65px; height: 65px; border-radius: 15px; transition: all 0.2s; 
+            border: 2px solid rgba(255,255,255,0.05);
+        }
+        .clickable { cursor: pointer; opacity: 1; transform: scale(1); border-color: rgba(255,255,255,0.3); }
+        .clickable:hover { transform: scale(1.05); filter: brightness(1.2); }
+        .locked { opacity: 0.4; transform: scale(0.9); cursor: default; }
+
+        .slots-area { display: flex; justify-content: center; gap: 10px; }
+        .slot { 
+            width: 75px; height: 75px; background: #000; border: 2px solid #333; 
+            border-radius: 18px; display: flex; align-items: center; justify-content: center; cursor: pointer;
+        }
+        .slot .piece { width: 55px; height: 55px; opacity: 1 !important; transform: scale(1) !important; }
+
+        h2 { margin: 0 0 20px 0; color: #4dabf7; font-size: 1.5rem; letter-spacing: 1px; }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <h2 id="score-display">SKOR: 0</h2>
+        
+        <div class="target-area">
+            <div id="target-0"></div>
+            <div id="target-1"></div>
+        </div>
+
+        <div class="grid-3x3" id="grid"></div>
+
+        <div class="slots-area">
+            <div class="slot" onclick="useSlot(0)" id="slot-0"></div>
+            <div class="slot" onclick="useSlot(1)" id="slot-1"></div>
+            <div class="slot" onclick="useSlot(2)" id="slot-2"></div>
+            <div class="slot" onclick="useSlot(3)" id="slot-3"></div>
+        </div>
+    </div>
+
+<script>
+    const colors = ['#ff5252', '#448aff', '#ffeb3b', '#4caf50'];
+    let score = 0;
+    let slots = [null, null, null, null];
+    let gridData = [[], [], []];
+    let targets = [];
+
+    function init() {
+        for(let c=0; c<3; c++) {
+            for(let r=0; r<3; r++) gridData[c].push(colors[Math.floor(Math.random()*colors.length)]);
+        }
+        spawnTargets();
+        render();
+    }
+
+    function spawnTargets() {
+        targets = [
+            { color: colors[Math.floor(Math.random()*colors.length)], filled: 0 },
+            { color: colors[Math.floor(Math.random()*colors.length)], filled: 0 }
+        ];
+    }
+
+    function getSlicePath(startAngle, endAngle) {
+        const x1 = 60 + 55 * Math.cos(Math.PI * startAngle / 180);
+        const y1 = 60 + 55 * Math.sin(Math.PI * startAngle / 180);
+        const x2 = 60 + 55 * Math.cos(Math.PI * endAngle / 180);
+        const y2 = 60 + 55 * Math.sin(Math.PI * endAngle / 180);
+        return `M 60,60 L ${x1},${y1} A 55,55 0 0,1 ${x2},${y2} Z`;
+    }
+
+    function render() {
+        document.getElementById('score-display').innerText = `SKOR: ${score}`;
+
+        for(let i=0; i<2; i++) {
+            const container = document.getElementById(`target-${i}`);
+            const targetColor = targets[i].color;
+            const filledCount = targets[i].filled;
+
+            // SVG Çizimi: Çerçeve rengi hedef rengi gösterir
+            let svgContent = `<svg class="circle-svg" viewBox="0 0 120 120">
+                <circle class="bg-circle" cx="60" cy="60" r="57" stroke="${targetColor}" />`;
+            
+            // 3 Dilimi Çiz
+            for(let j=0; j<3; j++) {
+                const start = j * 120;
+                const end = (j + 1) * 120;
+                // Dilim dolduysa hedef rengi, boşsa çok koyu bir gri kullan
+                const sliceFill = j < filledCount ? targetColor : "rgba(255,255,255,0.03)";
+                svgContent += `<path d="${getSlicePath(start, end)}" fill="${sliceFill}" stroke="#1a1a1a" stroke-width="1" />`;
+            }
+
+            // Ayrım çizgileri
+            for(let j=0; j<3; j++) {
+                const angle = (j * 120) * Math.PI / 180;
+                const x2 = 60 + 57 * Math.cos(angle);
+                const y2 = 60 + 57 * Math.sin(angle);
+                svgContent += `<line class="divider-line" x1="60" y1="60" x2="${x2}" y2="${y2}" />`;
+            }
+
+            svgContent += `</svg>`;
+            container.innerHTML = svgContent;
+        }
+
+        // Izgara ve Slotlar aynı kalıyor
+        const gridEl = document.getElementById('grid');
+        gridEl.innerHTML = '';
+        for(let r=2; r>=0; r--) {
+            for(let c=0; c<3; c++) {
+                const p = document.createElement('div');
+                p.className = 'piece ' + (r === 0 ? 'clickable' : 'locked');
+                p.style.backgroundColor = gridData[c][r];
+                if(r === 0) p.onclick = () => selectPiece(c);
+                gridEl.appendChild(p);
+            }
+        }
+
+        slots.forEach((color, i) => {
+            const sEl = document.getElementById(`slot-${i}`);
+            sEl.innerHTML = '';
+            if(color) {
+                const p = document.createElement('div');
+                p.className = 'piece';
+                p.style.backgroundColor = color;
+                sEl.appendChild(p);
+            }
+        });
+    }
+
+    function selectPiece(col) {
+        const color = gridData[col][0];
+        if(tryMatch(color)) {
+            advance(col);
+        } else {
+            const empty = slots.indexOf(null);
+            if(empty !== -1) {
+                slots[empty] = color;
+                advance(col);
+            } else {
+                alert("Slotlar dolu!");
+            }
+        }
+        render();
+    }
+
+    function tryMatch(color) {
+        for(let i=0; i<2; i++) {
+            if(targets[i].color === color && targets[i].filled < 3) {
+                targets[i].filled++;
+                if(targets[i].filled === 3) {
+                    score += 30;
+                    targets[i].color = colors[Math.floor(Math.random()*colors.length)];
+                    targets[i].filled = 0;
+                }
+                return true;
+            }
+        }
+        return false;
+    }
+
+    function useSlot(i) {
+        if(slots[i] && tryMatch(slots[i])) {
+            slots[i] = null;
+            render();
+        }
+    }
+
+    function advance(col) {
+        gridData[col].shift();
+        gridData[col].push(colors[Math.floor(Math.random()*colors.length)]);
+    }
+
+    init();
+</script>
+</body>
+</html>
